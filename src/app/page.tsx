@@ -14,7 +14,6 @@ import {
 } from "@/app/lib/followupParser";
 import { ClientInputThread } from "@/app/components/ClientInputThread";
 import { FindingsPanel } from "@/app/components/FindingsPanel";
-import { EditableBriefPanel } from "@/app/components/EditableBriefPanel";
 import { QuestionChecklist } from "@/app/components/QuestionChecklist";
 
 const STORAGE_KEY = "briefready_session_v1";
@@ -61,6 +60,8 @@ export default function HomePage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
+  const [clientEmail, setClientEmail] = useState("");
+  const [copiedText, setCopiedText] = useState(false);
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
@@ -168,93 +169,316 @@ export default function HomePage() {
     setError(null);
   };
 
+  const selectedQuestions = (analysis?.clarifying_questions ?? [])
+    .filter(
+      (question) =>
+        question.selected && question.question.trim().length > 0
+    )
+    .map((question, index) => `${index + 1}. ${question.question.trim()}`);
+
+  const questionMessage = [
+    "Hi — before we lock in scope and timeline, could you clarify these points?",
+    "",
+    ...selectedQuestions,
+  ].join("\n");
+  const projectSummary = brief?.project_summary.trim() ?? "";
+  const formattedClientMessage = [
+    ...(projectSummary ? [`Project Summary\n${projectSummary}`] : []),
+    ...(selectedQuestions.length > 0 ? [questionMessage] : []),
+  ].join("\n\n");
+
+  const handleCopyText = async () => {
+    if (selectedQuestions.length === 0) return;
+    await navigator.clipboard.writeText(formattedClientMessage);
+    setCopiedText(true);
+    setTimeout(() => setCopiedText(false), 2000);
+  };
+
+  const handleExportPdf = () => {
+    if (selectedQuestions.length === 0) return;
+    const printWin = window.open("", "_blank", "width=700,height=800");
+    if (!printWin) return;
+
+    const itemsHtml = selectedQuestions
+      .map(
+        (line) =>
+          `<li style="margin-bottom:8px;">${line.replace(/[&<>"']/g, (char) => {
+            const entities: Record<string, string> = {
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            };
+            return entities[char];
+          })}</li>`
+      )
+      .join("");
+    const summaryHtml = projectSummary
+      ? `<p><strong>Project Summary</strong><br />${projectSummary.replace(
+          /[&<>"']/g,
+          (char) => {
+            const entities: Record<string, string> = {
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            };
+            return entities[char];
+          }
+        )}</p>`
+      : "";
+
+    printWin.document.write(`
+      <html>
+        <head><title>Client Clarifying Questions</title></head>
+        <body style="font-family:Arial,sans-serif;padding:28px;line-height:1.5;">
+          <h2 style="margin-top:0;">Clarifying Questions Before Kickoff</h2>
+          ${summaryHtml}
+          <p>Please share your thoughts on the following items so we can confirm scope:</p>
+          <ul style="list-style:none;padding-left:0;">${itemsHtml}</ul>
+        </body>
+      </html>
+    `);
+    printWin.document.close();
+    printWin.focus();
+    printWin.print();
+  };
+
+  const mailtoHref = `mailto:${encodeURIComponent(
+    clientEmail.trim()
+  )}?subject=${encodeURIComponent(
+    "Quick Clarifying Questions Before Project Kickoff"
+  )}&body=${encodeURIComponent(formattedClientMessage)}`;
+
   return (
-    <main className="min-h-screen bg-zinc-950 text-zinc-100 p-4 md:p-6">
-      <div className="mx-auto max-w-7xl space-y-5">
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-800 pb-4">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight">BriefReady</h1>
-            <p className="text-xs text-zinc-400">
-              Turn vague client requests into quote-grounded briefs, developer
-              risk notes, and client questions.
+    <main className="min-h-screen bg-zinc-100 px-4 py-5 text-zinc-900 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[1600px] space-y-5">
+        <header className="relative flex min-h-36 flex-wrap items-end justify-between gap-5 overflow-hidden rounded-2xl border border-zinc-900/20 bg-white/80 px-5 pb-5 pt-6 shadow-sm backdrop-blur-md sm:px-7">
+          <div
+            aria-hidden="true"
+            className="absolute inset-x-0 top-[3.55rem] h-2 bg-zinc-900"
+          />
+          <div className="relative z-10 min-w-0">
+            <h1 className="lockscreen-title origin-bottom-left text-5xl font-black leading-none tracking-tight text-red-600/75 sm:text-6xl">
+              Breif Ready
+            </h1>
+            <p className="mt-4 max-w-xl text-xs leading-relaxed text-zinc-600">
+              Turn client requests into quote-grounded briefs, developer risk
+              notes, and clear questions.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setInputText(SAMPLE_CLIENT_REQUEST)}
-            className="rounded border border-zinc-700 bg-zinc-900 px-3 py-1.5 text-xs text-zinc-200 hover:bg-zinc-800"
-          >
-            Load Sample Request
-          </button>
-        </header>
-
-        <form
-          onSubmit={handleSubmitInput}
-          className="rounded-lg border border-zinc-800 bg-zinc-900/60 p-4 space-y-3"
-        >
-          <div className="flex items-center justify-between text-xs text-zinc-400">
-            <span>
-              Paste initial request, or start with{" "}
-              <code className="text-amber-300">/followup reply</code> for
-              updates
-            </span>
-            <span>{loading ? "Analyzing..." : "Ready"}</span>
-          </div>
-          <textarea
-            rows={3}
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            placeholder={
-              thread.length === 0
-                ? "Paste raw client WhatsApp message, email, or call note..."
-                : "Type /followup reply followed by the client's new message..."
-            }
-            className="w-full rounded border border-zinc-700 bg-zinc-950 p-2.5 text-sm text-zinc-100 placeholder:text-zinc-500 focus:border-sky-500 focus:outline-none"
-          />
-          <div className="flex justify-end">
+          <div className="relative z-10 flex flex-wrap items-center gap-2">
             <button
-              type="submit"
-              disabled={loading || !inputText.trim()}
-              className="rounded bg-sky-600 px-4 py-1.5 text-xs font-medium text-white hover:bg-sky-500 disabled:opacity-40"
+              type="button"
+              onClick={() => setInputText(SAMPLE_CLIENT_REQUEST)}
+              className="rounded-lg border border-zinc-300 bg-white/70 px-3 py-2 text-xs font-medium text-zinc-700 shadow-sm hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700"
             >
-              {loading ? "Analyzing..." : "Analyze Request"}
+              Load Sample Request
+            </button>
+            <button
+              type="button"
+              onClick={handleClearSession}
+              className="rounded-lg border border-zinc-300 bg-white/70 px-3 py-2 text-xs font-medium text-zinc-700 shadow-sm hover:border-red-300 hover:bg-red-50 hover:text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700"
+            >
+              Clear Session
             </button>
           </div>
-        </form>
+        </header>
 
-        {error && (
-          <div className="rounded border border-rose-800 bg-rose-950/40 p-3 text-xs text-rose-200">
-            {error}
-          </div>
-        )}
+        <div className="workspace-grid grid min-w-0 grid-cols-1 divide-y divide-zinc-900/20 rounded-2xl border border-zinc-900/25 bg-white/40 backdrop-blur-md lg:h-[calc(100dvh-13rem)] lg:min-h-[32rem] lg:grid-cols-3 lg:divide-x lg:divide-y-0">
+          <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
+            <ClientInputThread thread={thread} />
 
-        <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          {/* Left Column: Client Thread + Findings */}
-          <div className="space-y-4">
-            <ClientInputThread
-              thread={thread}
-              onClearThread={handleClearSession}
-            />
-            {analysis && <FindingsPanel analysis={analysis} />}
-          </div>
-
-          {/* Right Column: Editable Brief + Question Checklist */}
-          <div className="space-y-4">
-            {brief && (
-              <EditableBriefPanel brief={brief} onChange={setBrief} />
-            )}
-            {analysis && (
-              <QuestionChecklist
-                questions={analysis.clarifying_questions}
-                onChange={(updatedQuestions) =>
-                  setAnalysis({
-                    ...analysis,
-                    clarifying_questions: updatedQuestions,
-                  })
+            <form
+              onSubmit={handleSubmitInput}
+              className="shrink-0 space-y-3 border-t border-zinc-900/20 pt-4 lg:max-h-[45%] lg:overflow-y-auto"
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                    Add to thread
+                  </p>
+                  <h2 className="mt-1 text-sm font-semibold text-zinc-900">
+                    Input Prompt
+                  </h2>
+                  <p className="mt-1 text-xs text-zinc-600">
+                    Paste the initial request or add a{" "}
+                    <code className="rounded bg-zinc-200 px-1 py-0.5 font-mono text-[11px] text-zinc-800">
+                      /followup reply
+                    </code>
+                    .
+                  </p>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide ${
+                    loading
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-zinc-200 text-zinc-600"
+                  }`}
+                >
+                  {loading ? "Analyzing" : "Ready"}
+                </span>
+              </div>
+              <textarea
+                rows={4}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                placeholder={
+                  thread.length === 0
+                    ? "Paste raw client WhatsApp message, email, or call note..."
+                    : "Type /followup reply followed by the client's new message..."
                 }
+                className="control-field min-h-28 w-full resize-y p-3 text-sm placeholder:text-zinc-400"
               />
-            )}
-          </div>
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-lg border border-red-300 bg-red-50 p-3 text-xs leading-relaxed text-red-800"
+                >
+                  {error}
+                </div>
+              )}
+              <div className="flex justify-end">
+                <button
+                  type="submit"
+                  disabled={loading || !inputText.trim()}
+                  className="rounded-lg bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {loading ? "Analyzing..." : "Analyze Request"}
+                </button>
+              </div>
+            </form>
+          </section>
+
+          <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
+            <div className="min-h-0 space-y-4 overflow-y-auto lg:flex-[3] lg:pr-2">
+              {analysis ? (
+                <QuestionChecklist
+                  questions={analysis.clarifying_questions}
+                  riskNotes={[
+                    ...analysis.unclear.map((item) => ({
+                      id: item.id,
+                      gap: item.phrase,
+                      risk: item.future_developer_risk,
+                    })),
+                    ...analysis.missing.map((item) => ({
+                      id: item.id,
+                      gap: item.topic,
+                      risk: item.future_developer_risk,
+                    })),
+                  ]}
+                  onChange={(updatedQuestions) =>
+                    setAnalysis({
+                      ...analysis,
+                      clarifying_questions: updatedQuestions,
+                    })
+                  }
+                />
+              ) : (
+                <section className="glass-panel min-h-48 p-5">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                    Top: Questions
+                  </p>
+                  <h2 className="mt-1 text-sm font-semibold text-zinc-900">
+                    Client Questions Checklist
+                  </h2>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-600">
+                    Editable client questions and their internal risk notes
+                    will appear here after analysis.
+                  </p>
+                </section>
+              )}
+            </div>
+            <div className="min-h-0 overflow-y-auto border-t border-zinc-900/20 pt-4 lg:flex-[2] lg:pr-2">
+              {analysis ? (
+                <FindingsPanel analysis={analysis} />
+              ) : (
+                <section className="min-h-36">
+                  <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                    Bottom: Confirmed
+                  </p>
+                  <h2 className="mt-1 text-sm font-semibold text-zinc-900">
+                    Confirmed Items
+                  </h2>
+                  <p className="mt-2 text-xs leading-relaxed text-zinc-600">
+                    Verified details and their exact source quotes will appear
+                    here.
+                  </p>
+                </section>
+              )}
+            </div>
+          </section>
+
+          <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
+            <section className="glass-panel min-h-64 min-w-0 overflow-y-auto p-4 sm:p-5 lg:min-h-0 lg:flex-1">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                Top: Message preview
+              </p>
+              <h2 className="mt-1 text-sm font-semibold text-zinc-900">
+                Client-facing message
+              </h2>
+              <div
+                aria-live="polite"
+                className="mt-4 min-h-40 whitespace-pre-wrap break-words rounded-xl border border-zinc-900/15 bg-white/80 p-4 text-sm leading-relaxed text-zinc-800 [overflow-wrap:anywhere]"
+              >
+                {formattedClientMessage ||
+                  "The client-facing brief and selected questions will appear here."}
+              </div>
+            </section>
+
+            <section className="shrink-0 space-y-3 border-t border-zinc-900/20 pt-4 lg:max-h-[40%] lg:overflow-y-auto">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
+                  Bottom: Export
+                </p>
+                <h3 className="mt-1 text-xs font-semibold text-zinc-800">
+                  Share clarifying questions
+                </h3>
+              </div>
+              <label className="sr-only" htmlFor="client-email">
+                Optional client email
+              </label>
+              <input
+                id="client-email"
+                type="email"
+                value={clientEmail}
+                onChange={(event) => setClientEmail(event.target.value)}
+                placeholder="Optional client email for mail draft"
+                className="control-field w-full px-3 py-2 text-xs placeholder:text-zinc-400"
+              />
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={handleExportPdf}
+                  disabled={selectedQuestions.length === 0}
+                  className="rounded-lg border border-zinc-900/20 bg-white/80 px-3 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Export PDF
+                </button>
+                <a
+                  href={selectedQuestions.length > 0 ? mailtoHref : undefined}
+                  aria-disabled={selectedQuestions.length === 0}
+                  className={`rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2.5 text-center text-xs font-semibold text-white ${
+                    selectedQuestions.length === 0
+                      ? "pointer-events-none opacity-40"
+                      : "hover:bg-zinc-700"
+                  }`}
+                >
+                  Open Mail Draft
+                </a>
+                <button
+                  type="button"
+                  onClick={handleCopyText}
+                  disabled={selectedQuestions.length === 0}
+                  className="rounded-lg border border-zinc-900/20 bg-white/80 px-3 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {copiedText ? "Copied!" : "Copy Text"}
+                </button>
+              </div>
+            </section>
+          </section>
         </div>
       </div>
     </main>
