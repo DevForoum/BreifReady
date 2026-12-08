@@ -13,7 +13,7 @@ export function ClientInputThread({ thread }: ClientInputThreadProps) {
   });
 
   return (
-    <section className="glass-panel min-h-64 min-w-0 overflow-y-auto p-4 sm:p-5 lg:min-h-0 lg:flex-1">
+    <section className="glass-panel scrollbar-subtle min-h-64 min-w-0 overflow-y-auto p-4 pb-6 sm:p-5 sm:pb-7 lg:min-h-0 lg:flex-1">
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
@@ -44,10 +44,10 @@ export function ClientInputThread({ thread }: ClientInputThreadProps) {
           {orderedThread.map((msg, index) => (
             <div
               key={msg.id}
-              className={`relative rounded-xl border p-3 text-sm ${
+              className={`relative rounded-xl border p-3 text-sm transition-colors ${
                 msg.kind === "initial"
-                  ? "border-zinc-400/80 bg-white/90 shadow-sm"
-                  : "border-red-200 bg-red-50/60"
+                  ? "border-zinc-300/80 bg-white/85 shadow-sm hover:border-zinc-400/80"
+                  : "border-red-200 bg-red-50/60 hover:border-red-300"
               }`}
             >
               <div className="mb-2 flex flex-wrap items-center justify-between gap-1 text-xs">

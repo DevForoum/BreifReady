@@ -166,7 +166,13 @@ export default function HomePage() {
     setThread([]);
     setAnalysis(null);
     setBrief(null);
+    setClientEmail("");
     setError(null);
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+    } catch {
+      setError("Unable to clear the saved session from this browser.");
+    }
   };
 
   const selectedQuestions = (analysis?.clarifying_questions ?? [])
@@ -246,25 +252,31 @@ export default function HomePage() {
     printWin.print();
   };
 
+  const mailSubject = "Quick Clarifying Questions Before Project Kickoff";
   const mailtoHref = `mailto:${encodeURIComponent(
     clientEmail.trim()
-  )}?subject=${encodeURIComponent(
-    "Quick Clarifying Questions Before Project Kickoff"
-  )}&body=${encodeURIComponent(formattedClientMessage)}`;
+  )}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(
+    formattedClientMessage
+  )}`;
+  const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
+    clientEmail.trim()
+  )}&su=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(
+    formattedClientMessage
+  )}`;
 
   return (
     <main className="min-h-screen bg-zinc-100 px-4 py-5 text-zinc-900 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-[1600px] space-y-5">
         <header className="relative flex min-h-36 flex-wrap items-end justify-between gap-5 overflow-hidden rounded-2xl border border-zinc-900/20 bg-white/80 px-5 pb-5 pt-6 shadow-sm backdrop-blur-md sm:px-7">
-          <div
-            aria-hidden="true"
-            className="absolute inset-x-0 top-[3.55rem] h-2 bg-zinc-900"
-          />
           <div className="relative z-10 min-w-0">
-            <h1 className="lockscreen-title origin-bottom-left text-5xl font-black leading-none tracking-tight text-red-600/75 sm:text-6xl">
-              Breif Ready
+            <h1 className="lockscreen-title origin-bottom-left bg-gradient-to-b from-red-500/85 via-red-500/65 to-red-600/85 bg-clip-text text-5xl font-bold leading-none tracking-tight text-transparent sm:text-6xl">
+              Brief Ready
             </h1>
-            <p className="mt-4 max-w-xl text-xs leading-relaxed text-zinc-600">
+            <div
+              aria-hidden="true"
+              className="mt-1 h-[3px] w-full max-w-sm bg-zinc-900"
+            />
+            <p className="mt-3 max-w-xl text-xs leading-relaxed text-zinc-600">
               Turn client requests into quote-grounded briefs, developer risk
               notes, and clear questions.
             </p>
@@ -293,7 +305,7 @@ export default function HomePage() {
 
             <form
               onSubmit={handleSubmitInput}
-              className="shrink-0 space-y-3 border-t border-zinc-900/20 pt-4 lg:max-h-[45%] lg:overflow-y-auto"
+              className="scrollbar-subtle shrink-0 space-y-3 border-t border-zinc-900/20 pt-4 lg:max-h-[45%] lg:overflow-y-auto"
             >
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -353,7 +365,7 @@ export default function HomePage() {
           </section>
 
           <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
-            <div className="min-h-0 space-y-4 overflow-y-auto lg:flex-[3] lg:pr-2">
+            <div className="scrollbar-subtle min-h-0 space-y-4 overflow-y-auto lg:flex-[3] lg:pr-2">
               {analysis ? (
                 <QuestionChecklist
                   questions={analysis.clarifying_questions}
@@ -391,7 +403,7 @@ export default function HomePage() {
                 </section>
               )}
             </div>
-            <div className="min-h-0 overflow-y-auto border-t border-zinc-900/20 pt-4 lg:flex-[2] lg:pr-2">
+            <div className="scrollbar-subtle min-h-0 overflow-y-auto border-t border-zinc-900/20 pt-4 lg:flex-[2] lg:pr-2">
               {analysis ? (
                 <FindingsPanel analysis={analysis} />
               ) : (
@@ -412,12 +424,12 @@ export default function HomePage() {
           </section>
 
           <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
-            <section className="glass-panel min-h-64 min-w-0 overflow-y-auto p-4 sm:p-5 lg:min-h-0 lg:flex-1">
+            <section className="glass-panel scrollbar-subtle min-h-64 min-w-0 overflow-y-auto p-4 pb-6 sm:p-5 sm:pb-7 lg:min-h-0 lg:flex-1">
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                Top: Message preview
+                Message preview
               </p>
               <h2 className="mt-1 text-sm font-semibold text-zinc-900">
-                Client-facing message
+                Client-Facing Message
               </h2>
               <div
                 aria-live="polite"
@@ -428,10 +440,10 @@ export default function HomePage() {
               </div>
             </section>
 
-            <section className="shrink-0 space-y-3 border-t border-zinc-900/20 pt-4 lg:max-h-[40%] lg:overflow-y-auto">
+            <section className="scrollbar-subtle shrink-0 space-y-3 border-t border-zinc-900/20 pt-4 lg:max-h-[40%] lg:overflow-y-auto">
               <div>
                 <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-                  Bottom: Export
+                  Share & Export
                 </p>
                 <h3 className="mt-1 text-xs font-semibold text-zinc-800">
                   Share clarifying questions
@@ -448,19 +460,32 @@ export default function HomePage() {
                 placeholder="Optional client email for mail draft"
                 className="control-field w-full px-3 py-2 text-xs placeholder:text-zinc-400"
               />
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={handleExportPdf}
                   disabled={selectedQuestions.length === 0}
-                  className="rounded-lg border border-zinc-900/20 bg-white/80 px-3 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  className="rounded-lg border border-zinc-300/80 bg-white/80 px-3 py-2.5 text-xs font-semibold text-zinc-700 transition-colors hover:border-zinc-400 hover:bg-white active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Export PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCopyText}
+                  disabled={selectedQuestions.length === 0}
+                  aria-live="polite"
+                  className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 ${
+                    copiedText
+                      ? "border-zinc-400 bg-zinc-100 text-zinc-900"
+                      : "border-zinc-300/80 bg-white/80 text-zinc-700 hover:border-zinc-400 hover:bg-white"
+                  }`}
+                >
+                  {copiedText ? "Copied!" : "Copy Text"}
                 </button>
                 <a
                   href={selectedQuestions.length > 0 ? mailtoHref : undefined}
                   aria-disabled={selectedQuestions.length === 0}
-                  className={`rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2.5 text-center text-xs font-semibold text-white ${
+                  className={`rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2.5 text-center text-xs font-semibold text-white transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 ${
                     selectedQuestions.length === 0
                       ? "pointer-events-none opacity-40"
                       : "hover:bg-zinc-700"
@@ -468,14 +493,19 @@ export default function HomePage() {
                 >
                   Open Mail Draft
                 </a>
-                <button
-                  type="button"
-                  onClick={handleCopyText}
-                  disabled={selectedQuestions.length === 0}
-                  className="rounded-lg border border-zinc-900/20 bg-white/80 px-3 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50 disabled:cursor-not-allowed disabled:opacity-40"
+                <a
+                  href={selectedQuestions.length > 0 ? gmailHref : undefined}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-disabled={selectedQuestions.length === 0}
+                  className={`rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2.5 text-center text-xs font-semibold text-white transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 ${
+                    selectedQuestions.length === 0
+                      ? "pointer-events-none opacity-40"
+                      : "hover:bg-zinc-700"
+                  }`}
                 >
-                  {copiedText ? "Copied!" : "Copy Text"}
-                </button>
+                  Open in Gmail
+                </a>
               </div>
             </section>
           </section>

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  BriefAnalysis,
   BriefAnalysisSchema,
   ClientThreadMessage,
 } from "@/app/lib/schemas";
@@ -31,32 +32,145 @@ Rules:
 - For every "unclear" and "missing" item, "future_developer_risk" must predict the concrete consequence for the developer later if left unresolved (e.g., unpaid rework, payment gateway/architecture changes, missed deadlines).
 - If there are follow-up messages, populate "followup_delta" comparing new replies against the initial request.`;
 
-async function callGemini(apiKey: string, promptText: string): Promise<string> {
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`;
+const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
+const DEFAULT_GEMINI_MODELS = [
+  "gemini-3.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.0-flash",
+];
+const PROVIDER_TIMEOUT_MS = 20_000;
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-      contents: [{ role: "user", parts: [{ text: promptText }] }],
-      generationConfig: {
-        responseMimeType: "application/json",
-        temperature: 0.2,
-      },
-    }),
-  });
+class ProviderRequestError extends Error {
+  constructor(
+    message: string,
+    readonly retryable: boolean,
+    readonly status?: number
+  ) {
+    super(message);
+  }
+}
+
+function getGeminiModels(): string[] {
+  const primaryModel =
+    process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODELS[0];
+  return [...new Set([primaryModel, ...DEFAULT_GEMINI_MODELS])];
+}
+
+async function callGemini(
+  apiKey: string,
+  model: string,
+  promptText: string
+): Promise<string> {
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+    model
+  )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  let res: Response;
+  try {
+    res = await fetch(url, {
+      method: "POST",
+      cache: "no-store",
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+        contents: [{ role: "user", parts: [{ text: promptText }] }],
+        generationConfig: {
+          responseMimeType: "application/json",
+          temperature: 0.2,
+        },
+      }),
+    });
+  } catch {
+    throw new ProviderRequestError("Gemini request failed.", true);
+  }
 
   if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Gemini HTTP ${res.status}: ${errText}`);
+    throw new ProviderRequestError(
+      "Gemini returned an unsuccessful response.",
+      RETRYABLE_STATUS_CODES.has(res.status),
+      res.status
+    );
   }
 
   const data = await res.json();
   const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (!text) throw new Error("Empty response from Gemini");
+  if (typeof text !== "string" || !text.trim()) {
+    throw new ProviderRequestError("Gemini returned an empty response.", true);
+  }
+  return text;
+}
+
+async function callGeminiChain(
+  apiKeys: string[],
+  models: string[],
+  promptText: string
+): Promise<string> {
+  let lastError: ProviderRequestError | undefined;
+
+  for (const apiKey of apiKeys) {
+    for (const model of models) {
+      try {
+        return await callGemini(apiKey, model, promptText);
+      } catch (error) {
+        if (!(error instanceof ProviderRequestError)) throw error;
+        lastError = error;
+        if (!error.retryable) break;
+      }
+    }
+  }
+
+  throw (
+    lastError ??
+    new ProviderRequestError("No Gemini provider is configured.", false)
+  );
+}
+
+async function callFallbackEndpoint(
+  apiKey: string,
+  baseUrl: string,
+  model: string,
+  promptText: string
+): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
+      method: "POST",
+      cache: "no-store",
+      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          { role: "system", content: SYSTEM_PROMPT },
+          { role: "user", content: promptText },
+        ],
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+      }),
+    });
+  } catch {
+    throw new ProviderRequestError("Fallback provider request failed.", true);
+  }
+
+  if (!res.ok) {
+    throw new ProviderRequestError(
+      "Fallback provider returned an unsuccessful response.",
+      RETRYABLE_STATUS_CODES.has(res.status),
+      res.status
+    );
+  }
+
+  const data = await res.json();
+  const text = data?.choices?.[0]?.message?.content;
+  if (typeof text !== "string" || !text.trim()) {
+    throw new ProviderRequestError(
+      "Fallback provider returned an empty response.",
+      false
+    );
+  }
   return text;
 }
 
@@ -72,12 +186,23 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const primaryKey = process.env.GEMINI_API_KEY;
-    const backupKey = process.env.GEMINI_FALLBACK_API_KEY;
+    const geminiKeys = [
+      process.env.GEMINI_API_KEY,
+      process.env.GEMINI_FALLBACK_API_KEY,
+    ].filter((key): key is string => Boolean(key?.trim()));
+    const fallbackKey = process.env.FALLBACK_LLM_API_KEY?.trim();
+    const fallbackBaseUrl = process.env.FALLBACK_LLM_BASE_URL?.trim();
+    const fallbackModel = process.env.FALLBACK_LLM_MODEL?.trim();
+    const hasFallbackEndpoint = Boolean(
+      fallbackKey && fallbackBaseUrl && fallbackModel
+    );
 
-    if (!primaryKey && !backupKey) {
+    if (geminiKeys.length === 0 && !hasFallbackEndpoint) {
       return NextResponse.json(
-        { error: "GEMINI_API_KEY is not configured in .env.local." },
+        {
+          error:
+            "Configure a Gemini API key or a complete fallback provider in .env.local.",
+        },
         { status: 500 }
       );
     }
@@ -90,21 +215,67 @@ export async function POST(req: NextRequest) {
       )
       .join("\n\n");
 
-    let rawJsonText = "";
+    let rawJsonText: string;
     try {
-      rawJsonText = await callGemini(primaryKey!, formattedThread);
-    } catch (primaryErr) {
-      if (!backupKey) throw primaryErr;
-      rawJsonText = await callGemini(backupKey, formattedThread);
+      rawJsonText = await callGeminiChain(
+        geminiKeys,
+        getGeminiModels(),
+        formattedThread
+      );
+    } catch (geminiError) {
+      if (!hasFallbackEndpoint) {
+        console.error("BriefReady Gemini model chain exhausted.");
+        return NextResponse.json(
+          {
+            error:
+              "All Gemini models are temporarily unavailable. Please try again shortly.",
+          },
+          { status: 503 }
+        );
+      }
+      try {
+        rawJsonText = await callFallbackEndpoint(
+          fallbackKey!,
+          fallbackBaseUrl!,
+          fallbackModel!,
+          formattedThread
+        );
+      } catch {
+        console.error(
+          "BriefReady provider fallback chain exhausted.",
+          geminiError instanceof ProviderRequestError
+            ? { geminiStatus: geminiError.status }
+            : undefined
+        );
+        return NextResponse.json(
+          {
+            error:
+              "All configured AI providers are temporarily unavailable. Please try again shortly.",
+          },
+          { status: 503 }
+        );
+      }
     }
 
-    const parsedJson = JSON.parse(rawJsonText);
-    const validated = BriefAnalysisSchema.parse(parsedJson);
-    const verified = verifyConfirmedQuotes(validated, formattedThread);
+    let verified: BriefAnalysis;
+    try {
+      const parsedJson: unknown = JSON.parse(rawJsonText);
+      const validated = BriefAnalysisSchema.parse(parsedJson);
+      verified = verifyConfirmedQuotes(validated, formattedThread);
+    } catch {
+      console.error("BriefReady AI response failed validation.");
+      return NextResponse.json(
+        { error: "The AI response could not be validated. Please try again." },
+        { status: 502 }
+      );
+    }
 
     return NextResponse.json({ analysis: verified });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Unexpected analysis error";
-    return NextResponse.json({ error: message }, { status: 500 });
+  } catch {
+    console.error("BriefReady analysis request failed.");
+    return NextResponse.json(
+      { error: "Unable to analyze the request. Please try again." },
+      { status: 500 }
+    );
   }
 }

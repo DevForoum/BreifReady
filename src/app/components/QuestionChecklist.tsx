@@ -49,7 +49,7 @@ export function QuestionChecklist({
   };
 
   return (
-    <section className="glass-panel space-y-3 p-4 sm:p-5">
+    <section className="glass-panel space-y-3 p-4 pb-6 sm:p-5 sm:pb-7">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
@@ -80,7 +80,7 @@ export function QuestionChecklist({
             return (
               <div
                 key={q.id}
-                className="group rounded-xl border border-zinc-200 bg-white/85 p-3 shadow-sm"
+                className="group rounded-xl border border-zinc-200 bg-white/85 p-3 shadow-sm transition-colors hover:border-zinc-400/70"
               >
                 <div className="relative mb-3 hidden rounded-lg border border-zinc-700 bg-zinc-900 p-3 text-xs text-white shadow-lg group-hover:block group-focus-within:block">
                   <p className="mb-1.5 font-semibold text-red-200">

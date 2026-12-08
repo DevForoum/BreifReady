@@ -20,6 +20,19 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## AI provider configuration
+
+Set `GEMINI_API_KEY` in `.env.local` to enable analysis. Gemini requests use
+`GEMINI_MODEL` when set, then fall back to Gemini Flash models.
+
+Optional `.env.local` variables:
+
+- `GEMINI_MODEL` - primary Gemini model.
+- `GEMINI_FALLBACK_API_KEY` - a second Gemini API key.
+- `FALLBACK_LLM_API_KEY`, `FALLBACK_LLM_BASE_URL`, and `FALLBACK_LLM_MODEL` -
+  credentials, base URL, and model for an OpenAI-compatible `/chat/completions`
+  fallback endpoint. Configure all three to enable this fallback.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

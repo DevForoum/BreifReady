@@ -11,11 +11,11 @@ export function FindingsPanel({ analysis }: FindingsPanelProps) {
 
   return (
     <section className="glass-panel overflow-hidden">
-      <div className="p-4 sm:p-5">
+      <div className="p-4 pb-6 sm:p-5 sm:pb-7">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>
             <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
-              Bottom: Verified details
+              Quote verification
             </p>
             <h2 className="mt-1 text-sm font-semibold text-zinc-900">
               Confirmed Items
@@ -34,7 +34,7 @@ export function FindingsPanel({ analysis }: FindingsPanelProps) {
             {confirmed.map((item) => (
               <li
                 key={item.id}
-                className="rounded-xl border border-zinc-900/15 bg-white/80 p-3"
+                className="rounded-xl border border-zinc-300/80 bg-white/85 p-3 shadow-sm transition-colors hover:border-zinc-400/80"
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="font-medium leading-relaxed text-zinc-900">
@@ -52,7 +52,6 @@ export function FindingsPanel({ analysis }: FindingsPanelProps) {
           </ul>
         )}
       </div>
-
     </section>
   );
 }

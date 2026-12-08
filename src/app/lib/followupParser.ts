@@ -1,6 +1,6 @@
 import { ClientThreadMessage } from "./schemas";
 
-const FOLLOWUP_PREFIX = /^\/followup\s+reply\s*/i;
+const FOLLOWUP_PREFIX = /^\/follow\s*-?\s*up(?:\s+reply)?[:\s-]*/i;
 
 export function parseInputMessage(
   rawInput: string,
