@@ -38,7 +38,9 @@ const DEFAULT_GEMINI_MODELS = [
   "gemini-2.5-flash",
   "gemini-2.0-flash",
 ];
-const PROVIDER_TIMEOUT_MS = 20_000;
+const PROVIDER_TIMEOUT_MS = 10_000;
+const OVERALL_PROVIDER_BUDGET_MS = 45_000;
+const FALLBACK_RESERVE_MS = 12_000;
 
 class ProviderRequestError extends Error {
   constructor(
@@ -50,6 +52,28 @@ class ProviderRequestError extends Error {
   }
 }
 
+function getAttemptSignal(deadline: number): AbortSignal {
+  const remainingMs = deadline - Date.now();
+  if (remainingMs <= 0) {
+    throw new ProviderRequestError(
+      "Provider request budget exhausted.",
+      true,
+      504
+    );
+  }
+  return AbortSignal.timeout(Math.min(PROVIDER_TIMEOUT_MS, remainingMs));
+}
+
+function isModelSpecificFailure(status: number, body: string): boolean {
+  return (
+    status === 404 ||
+    (status === 400 &&
+      /(?:MODEL_NOT_FOUND|\bmodels?\b[\s\S]{0,120}\b(?:not found|does not exist|not supported|unavailable)\b)/i.test(
+        body
+      ))
+  );
+}
+
 function getGeminiModels(): string[] {
   const primaryModel =
     process.env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODELS[0];
@@ -59,17 +83,17 @@ function getGeminiModels(): string[] {
 async function callGemini(
   apiKey: string,
   model: string,
-  promptText: string
+  promptText: string,
+  deadline: number
 ): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-  let res: Response;
   try {
-    res = await fetch(url, {
+    const res = await fetch(url, {
       method: "POST",
       cache: "no-store",
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      signal: getAttemptSignal(deadline),
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
@@ -80,37 +104,41 @@ async function callGemini(
         },
       }),
     });
-  } catch {
+
+    if (!res.ok) {
+      const errorBody = await res.text();
+      const modelSpecific = isModelSpecificFailure(res.status, errorBody);
+      throw new ProviderRequestError(
+        "Gemini returned an unsuccessful response.",
+        RETRYABLE_STATUS_CODES.has(res.status) || modelSpecific,
+        res.status
+      );
+    }
+
+    const data = await res.json();
+    const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (typeof text !== "string" || !text.trim()) {
+      throw new ProviderRequestError("Gemini returned an empty response.", true);
+    }
+    return text;
+  } catch (error) {
+    if (error instanceof ProviderRequestError) throw error;
     throw new ProviderRequestError("Gemini request failed.", true);
   }
-
-  if (!res.ok) {
-    throw new ProviderRequestError(
-      "Gemini returned an unsuccessful response.",
-      RETRYABLE_STATUS_CODES.has(res.status),
-      res.status
-    );
-  }
-
-  const data = await res.json();
-  const text = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-  if (typeof text !== "string" || !text.trim()) {
-    throw new ProviderRequestError("Gemini returned an empty response.", true);
-  }
-  return text;
 }
 
 async function callGeminiChain(
   apiKeys: string[],
   models: string[],
-  promptText: string
+  promptText: string,
+  deadline: number
 ): Promise<string> {
   let lastError: ProviderRequestError | undefined;
 
   for (const apiKey of apiKeys) {
     for (const model of models) {
       try {
-        return await callGemini(apiKey, model, promptText);
+        return await callGemini(apiKey, model, promptText, deadline);
       } catch (error) {
         if (!(error instanceof ProviderRequestError)) throw error;
         lastError = error;
@@ -129,49 +157,54 @@ async function callFallbackEndpoint(
   apiKey: string,
   baseUrl: string,
   model: string,
-  promptText: string
+  promptText: string,
+  deadline: number
 ): Promise<string> {
-  let res: Response;
   try {
-    res = await fetch(`${baseUrl.replace(/\/+$/, "")}/chat/completions`, {
-      method: "POST",
-      cache: "no-store",
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${apiKey}`,
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          { role: "system", content: SYSTEM_PROMPT },
-          { role: "user", content: promptText },
-        ],
-        response_format: { type: "json_object" },
-        temperature: 0.2,
-      }),
-    });
-  } catch {
+    const res = await fetch(
+      `${baseUrl.replace(/\/+$/, "")}/chat/completions`,
+      {
+        method: "POST",
+        cache: "no-store",
+        signal: getAttemptSignal(deadline),
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: promptText },
+          ],
+          response_format: { type: "json_object" },
+          temperature: 0.2,
+        }),
+      }
+    );
+
+    if (!res.ok) {
+      await res.text();
+      throw new ProviderRequestError(
+        "Fallback provider returned an unsuccessful response.",
+        RETRYABLE_STATUS_CODES.has(res.status),
+        res.status
+      );
+    }
+
+    const data = await res.json();
+    const text = data?.choices?.[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) {
+      throw new ProviderRequestError(
+        "Fallback provider returned an empty response.",
+        false
+      );
+    }
+    return text;
+  } catch (error) {
+    if (error instanceof ProviderRequestError) throw error;
     throw new ProviderRequestError("Fallback provider request failed.", true);
   }
-
-  if (!res.ok) {
-    throw new ProviderRequestError(
-      "Fallback provider returned an unsuccessful response.",
-      RETRYABLE_STATUS_CODES.has(res.status),
-      res.status
-    );
-  }
-
-  const data = await res.json();
-  const text = data?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) {
-    throw new ProviderRequestError(
-      "Fallback provider returned an empty response.",
-      false
-    );
-  }
-  return text;
 }
 
 export async function POST(req: NextRequest) {
@@ -215,12 +248,15 @@ export async function POST(req: NextRequest) {
       )
       .join("\n\n");
 
+    const overallDeadline = Date.now() + OVERALL_PROVIDER_BUDGET_MS;
+    const geminiDeadline = overallDeadline - FALLBACK_RESERVE_MS;
     let rawJsonText: string;
     try {
       rawJsonText = await callGeminiChain(
         geminiKeys,
         getGeminiModels(),
-        formattedThread
+        formattedThread,
+        geminiDeadline
       );
     } catch (geminiError) {
       if (!hasFallbackEndpoint) {
@@ -238,7 +274,8 @@ export async function POST(req: NextRequest) {
           fallbackKey!,
           fallbackBaseUrl!,
           fallbackModel!,
-          formattedThread
+          formattedThread,
+          overallDeadline
         );
       } catch {
         console.error(
