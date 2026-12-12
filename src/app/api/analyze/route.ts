@@ -15,7 +15,7 @@ Analyze client messages and return ONLY valid JSON matching this exact shape:
   "clarifying_questions": [{ "id": "q1", "priority": "high|medium|low", "question": "", "linked_gap": "", "selected": true }],
   "followup_delta": null | {
     "newly_confirmed": [],
-    "shifted_or_conflicts": [{ "area": "", "previous_value": "", "new_value": "", "impact_note": "" }],
+    "shifted_or_conflicts": [{ "area": "", "previous_value": "", "new_value": "", "impact_note": "", "previous_quote": "", "new_quote": "", "category": "deliverable|feature|timeline|constraint|responsibility" }],
     "remains_tbd": []
   },
   "draft_brief": {
@@ -30,7 +30,7 @@ Rules:
 - Every "confirmed.source_quote" must be an exact substring copied from the client messages.
 - Flag vague buzzwords ("modern", "fast", "simple", "ASAP", "clean") under "unclear".
 - For every "unclear" and "missing" item, "future_developer_risk" must predict the concrete consequence for the developer later if left unresolved (e.g., unpaid rework, payment gateway/architecture changes, missed deadlines).
-- If there are follow-up messages, populate "followup_delta" comparing new replies against the initial request.`;
+- For followup_delta, compare only the latest reply with all earlier messages. Return every contradiction or material scope change separately, including newly proposed scope after an explicit exclusion. Do not report ordinary answers to previously open questions as conflicts. Use a stable area label (such as Launch date, Payment gateway, Admin panel). Copy quotes verbatim from the relevant earlier and latest client messages. Keep value text short and present in its quote; use an empty quote for unavailable evidence. Separate actually new confirmations from tentative or changed terms.`;
 
 const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 const DEFAULT_GEMINI_MODELS = [

@@ -45,16 +45,19 @@ const FollowupDeltaEntrySchema = z.union([
   ),
 ]);
 
+export const ScopeConflictSchema = z.object({
+  area: z.string().min(1),
+  previous_value: z.string(),
+  new_value: z.string().min(1),
+  impact_note: z.string(),
+  previous_quote: z.string().default(""),
+  new_quote: z.string().default(""),
+  category: ConfirmedItemSchema.shape.category.default("constraint"),
+});
+
 export const FollowupDeltaSchema = z.object({
   newly_confirmed: z.array(FollowupDeltaEntrySchema),
-  shifted_or_conflicts: z.array(
-    z.object({
-      area: z.string(),
-      previous_value: z.string(),
-      new_value: z.string(),
-      impact_note: z.string(),
-    })
-  ),
+  shifted_or_conflicts: z.array(ScopeConflictSchema),
   remains_tbd: z.array(FollowupDeltaEntrySchema),
 });
 

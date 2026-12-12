@@ -15,6 +15,10 @@ import {
 import { ClientInputThread } from "@/app/components/ClientInputThread";
 import { FindingsPanel } from "@/app/components/FindingsPanel";
 import { QuestionChecklist } from "@/app/components/QuestionChecklist";
+import { buildMailto } from "@/app/lib/mailDraft";
+import { ConflictReview } from "@/app/components/ConflictReview";
+import { hasOpenConflicts, reviewedAnalysis, ReviewSchema, trackReview } from "@/app/lib/conflictReview";
+import type { ConflictChoice, Review } from "@/app/lib/conflictReview";
 
 const STORAGE_KEY = "briefready_session_v1";
 
@@ -41,6 +45,7 @@ function isStoredSession(
   thread: ClientThreadMessage[];
   analysis: BriefAnalysis | null;
   brief: EditableBrief | null;
+  review?: Review | null;
 } {
   return (
     isRecord(value) &&
@@ -48,7 +53,8 @@ function isStoredSession(
     value.thread.every(isClientThreadMessage) &&
     (value.analysis === null ||
       BriefAnalysisSchema.safeParse(value.analysis).success) &&
-    (value.brief === null || EditableBriefSchema.safeParse(value.brief).success)
+    (value.brief === null || EditableBriefSchema.safeParse(value.brief).success) &&
+    (value.review == null || ReviewSchema.safeParse(value.review).success)
   );
 }
 
@@ -57,6 +63,7 @@ export default function HomePage() {
   const [thread, setThread] = useState<ClientThreadMessage[]>([]);
   const [analysis, setAnalysis] = useState<BriefAnalysis | null>(null);
   const [brief, setBrief] = useState<EditableBrief | null>(null);
+  const [review, setReview] = useState<Review | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
@@ -75,6 +82,7 @@ export default function HomePage() {
           setThread(parsed.thread);
           setAnalysis(parsed.analysis);
           setBrief(parsed.brief);
+          setReview(parsed.review ? ReviewSchema.parse(parsed.review) : null);
         }
       } catch (loadError) {
         setError(
@@ -100,7 +108,7 @@ export default function HomePage() {
       } else {
         localStorage.setItem(
           STORAGE_KEY,
-          JSON.stringify({ thread, analysis, brief })
+          JSON.stringify({ thread, analysis, brief, review })
         );
       }
     } catch (saveError) {
@@ -116,7 +124,7 @@ export default function HomePage() {
     return () => {
       if (timeout !== undefined) window.clearTimeout(timeout);
     };
-  }, [sessionLoaded, thread, analysis, brief]);
+  }, [sessionLoaded, thread, analysis, brief, review]);
 
   const runAnalysis = async (nextThread: ClientThreadMessage[]) => {
     setLoading(true);
@@ -131,8 +139,14 @@ export default function HomePage() {
       if (!res.ok) {
         throw new Error(data?.error || "Failed to analyze client message.");
       }
-      setAnalysis(data.analysis);
-      setBrief(data.analysis.draft_brief);
+      const proposal = BriefAnalysisSchema.parse(data.analysis);
+      const nextReview = trackReview(proposal, review, nextThread);
+      setReview(nextReview);
+      if (!hasOpenConflicts(nextReview)) {
+        const nextAnalysis = reviewedAnalysis(nextReview);
+        setAnalysis(nextAnalysis);
+        setBrief(nextAnalysis.draft_brief);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error");
     } finally {
@@ -161,11 +175,28 @@ export default function HomePage() {
     await runAnalysis(nextThread);
   };
 
+  const updateChoice = (id: string, choice: ConflictChoice) => {
+    if (!review || loading) return;
+    const nextReview: Review = {
+      ...review,
+      conflicts: review.conflicts.map((item) =>
+        item.id === id && (choice !== "accept" || item.new_quote) ? { ...item, choice } : item
+      ),
+    };
+    setReview(nextReview);
+    if (!hasOpenConflicts(nextReview)) {
+      const nextAnalysis = reviewedAnalysis(nextReview);
+      setAnalysis(nextAnalysis);
+      setBrief(nextAnalysis.draft_brief);
+    }
+  };
+
   const handleClearSession = () => {
     setInputText("");
     setThread([]);
     setAnalysis(null);
     setBrief(null);
+    setReview(null);
     setClientEmail("");
     setError(null);
     try {
@@ -182,6 +213,7 @@ export default function HomePage() {
     )
     .map((question, index) => `${index + 1}. ${question.question.trim()}`);
 
+  const canShare = !loading && !hasOpenConflicts(review) && selectedQuestions.length > 0;
   const questionMessage = [
     "Hi — before we lock in scope and timeline, could you clarify these points?",
     "",
@@ -194,14 +226,14 @@ export default function HomePage() {
   ].join("\n\n");
 
   const handleCopyText = async () => {
-    if (selectedQuestions.length === 0) return;
+    if (!canShare) return;
     await navigator.clipboard.writeText(formattedClientMessage);
     setCopiedText(true);
     setTimeout(() => setCopiedText(false), 2000);
   };
 
   const handleExportPdf = () => {
-    if (selectedQuestions.length === 0) return;
+    if (!canShare) return;
     const printWin = window.open("", "_blank", "width=700,height=800");
     if (!printWin) return;
 
@@ -253,11 +285,7 @@ export default function HomePage() {
   };
 
   const mailSubject = "Quick Clarifying Questions Before Project Kickoff";
-  const mailtoHref = `mailto:${encodeURIComponent(
-    clientEmail.trim()
-  )}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(
-    formattedClientMessage
-  )}`;
+  const mailtoHref = buildMailto(clientEmail, mailSubject, formattedClientMessage);
   const gmailHref = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(
     clientEmail.trim()
   )}&su=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(
@@ -292,6 +320,7 @@ export default function HomePage() {
             <button
               type="button"
               onClick={handleClearSession}
+              disabled={loading}
               className="rounded-lg border border-zinc-300 bg-white/70 px-3 py-2 text-xs font-medium text-zinc-700 shadow-sm hover:border-red-300 hover:bg-red-50 hover:text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700"
             >
               Clear Session
@@ -366,6 +395,7 @@ export default function HomePage() {
 
           <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
             <div className="scrollbar-subtle min-h-0 space-y-4 overflow-y-auto lg:flex-[3] lg:pr-2">
+              {review && <ConflictReview review={review} disabled={loading} onChoice={updateChoice} />}
               {analysis ? (
                 <QuestionChecklist
                   questions={analysis.clarifying_questions}
@@ -464,7 +494,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={handleExportPdf}
-                  disabled={selectedQuestions.length === 0}
+                  disabled={!canShare}
                   className="rounded-lg border border-zinc-300/80 bg-white/80 px-3 py-2.5 text-xs font-semibold text-zinc-700 transition-colors hover:border-zinc-400 hover:bg-white active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   Export PDF
@@ -472,7 +502,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={handleCopyText}
-                  disabled={selectedQuestions.length === 0}
+                  disabled={!canShare}
                   aria-live="polite"
                   className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 disabled:cursor-not-allowed disabled:opacity-40 ${
                     copiedText
@@ -483,10 +513,10 @@ export default function HomePage() {
                   {copiedText ? "Copied!" : "Copy Text"}
                 </button>
                 <a
-                  href={selectedQuestions.length > 0 ? mailtoHref : undefined}
-                  aria-disabled={selectedQuestions.length === 0}
+                  href={canShare ? mailtoHref : undefined}
+                  aria-disabled={!canShare}
                   className={`rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2.5 text-center text-xs font-semibold text-white transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 ${
-                    selectedQuestions.length === 0
+                    !canShare
                       ? "pointer-events-none opacity-40"
                       : "hover:bg-zinc-700"
                   }`}
@@ -494,12 +524,12 @@ export default function HomePage() {
                   Open Mail Draft
                 </a>
                 <a
-                  href={selectedQuestions.length > 0 ? gmailHref : undefined}
+                  href={canShare ? gmailHref : undefined}
                   target="_blank"
                   rel="noopener noreferrer"
-                  aria-disabled={selectedQuestions.length === 0}
+                  aria-disabled={!canShare}
                   className={`rounded-lg border border-zinc-900 bg-zinc-900 px-3 py-2.5 text-center text-xs font-semibold text-white transition-colors active:scale-[0.98] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700 ${
-                    selectedQuestions.length === 0
+                    !canShare
                       ? "pointer-events-none opacity-40"
                       : "hover:bg-zinc-700"
                   }`}
