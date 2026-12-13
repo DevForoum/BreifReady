@@ -17,6 +17,8 @@ import { FindingsPanel } from "@/app/components/FindingsPanel";
 import { QuestionChecklist } from "@/app/components/QuestionChecklist";
 import { buildMailto } from "@/app/lib/mailDraft";
 import { ConflictReview } from "@/app/components/ConflictReview";
+import { BrandReveal } from "@/app/components/BrandReveal";
+import scrollStyles from "@/app/components/WorkspaceScroll.module.css";
 import { hasOpenConflicts, reviewedAnalysis, ReviewSchema, trackReview } from "@/app/lib/conflictReview";
 import type { ConflictChoice, Review } from "@/app/lib/conflictReview";
 
@@ -302,46 +304,50 @@ export default function HomePage() {
   return (
     <main className="min-h-screen bg-zinc-100 px-4 py-5 text-zinc-900 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-[1600px] space-y-5">
-        <header className="relative flex min-h-36 flex-wrap items-end justify-between gap-5 overflow-hidden rounded-2xl border border-zinc-900/20 bg-white/80 px-5 pb-5 pt-6 shadow-sm backdrop-blur-md sm:px-7">
-          <div className="relative z-10 min-w-0">
-            <h1 className="lockscreen-title origin-bottom-left bg-gradient-to-b from-red-500/85 via-red-500/65 to-red-600/85 bg-clip-text text-5xl font-bold leading-none tracking-tight text-transparent sm:text-6xl">
-              Brief Ready
-            </h1>
-            <div
-              aria-hidden="true"
-              className="mt-1 h-[3px] w-full max-w-sm bg-zinc-900"
-            />
-            <p className="mt-3 max-w-xl text-xs leading-relaxed text-zinc-600">
-              Turn client requests into quote-grounded briefs, developer risk
-              notes, and clear questions.
-            </p>
-          </div>
-          <div className="relative z-10 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setInputText(SAMPLE_CLIENT_REQUEST)}
-              className="rounded-lg border border-zinc-300 bg-white/70 px-3 py-2 text-xs font-medium text-zinc-700 shadow-sm hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700"
-            >
-              Load Sample Request
-            </button>
-            <button
-              type="button"
-              onClick={handleClearSession}
-              disabled={loading}
-              className="rounded-lg border border-zinc-300 bg-white/70 px-3 py-2 text-xs font-medium text-zinc-700 shadow-sm hover:border-red-300 hover:bg-red-50 hover:text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700"
-            >
-              Clear Session
-            </button>
+        <header className={scrollStyles.hero}>
+          <BrandReveal />
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-2xl border border-t-0 border-zinc-200/80 bg-white/80 px-5 py-3.5 sm:px-7">
+            <div>
+              <p className="max-w-xl text-xs leading-relaxed text-zinc-700">
+                Turn rough client requests into a clear brief and questions worth asking.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setInputText(SAMPLE_CLIENT_REQUEST)}
+                className="rounded-lg border border-zinc-300 bg-white/70 px-3 py-2 text-xs font-medium text-zinc-700 shadow-sm hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700"
+              >
+                Load Sample Request
+              </button>
+              <button
+                type="button"
+                onClick={handleClearSession}
+                disabled={loading}
+                className="rounded-lg border border-zinc-300 bg-white/70 px-3 py-2 text-xs font-medium text-zinc-700 shadow-sm hover:border-red-300 hover:bg-red-50 hover:text-red-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-zinc-700"
+              >
+                Clear Session
+              </button>
+              <a href="#briefready-workspace" className={scrollStyles.jump}>
+                Go to workspace
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.35" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M8 3.5v9m-3.5-3.5L8 12.5 11.5 9" />
+                </svg>
+              </a>
+            </div>
           </div>
         </header>
 
+        <div id="briefready-workspace" className={scrollStyles.sheet} role="region" aria-label="Client brief workspace" tabIndex={-1}>
+          <div className={scrollStyles.workspaceBrand}>BriefReady</div>
         <div className="workspace-grid grid min-w-0 grid-cols-1 divide-y divide-zinc-900/20 rounded-2xl border border-zinc-900/25 bg-white/40 backdrop-blur-md lg:h-[calc(100dvh-13rem)] lg:min-h-[32rem] lg:grid-cols-3 lg:divide-x lg:divide-y-0">
-          <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
+          <section className="flex min-w-0 flex-col gap-3 p-4 lg:h-full lg:min-h-0">
+            <p className={scrollStyles.stageLabel}><span aria-hidden="true">01</span> Client input</p>
             <ClientInputThread thread={thread} />
 
             <form
               onSubmit={handleSubmitInput}
-              className="scrollbar-subtle shrink-0 space-y-3 border-t border-zinc-900/20 pt-4 lg:max-h-[45%] lg:overflow-y-auto"
+              className="scrollbar-subtle shrink-0 space-y-3 border-t border-zinc-900/20 pt-4 lg:max-h-[58%] lg:overflow-y-auto"
             >
               <div className="flex items-center justify-between gap-3">
                 <div>
@@ -392,7 +398,7 @@ export default function HomePage() {
                 <button
                   type="submit"
                   disabled={loading || !inputText.trim()}
-                  className="rounded-lg bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+                  className={"rounded-lg px-4 py-2.5 text-xs font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40 "+scrollStyles.analyze}
                 >
                   {loading ? "Analyzing..." : "Analyze Request"}
                 </button>
@@ -400,7 +406,8 @@ export default function HomePage() {
             </form>
           </section>
 
-          <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
+          <section className="flex min-w-0 flex-col gap-3 p-4 lg:h-full lg:min-h-0">
+            <p className={scrollStyles.stageLabel}><span aria-hidden="true">02</span> Review scope</p>
             <div className="scrollbar-subtle min-h-0 space-y-4 overflow-y-auto lg:flex-[3] lg:pr-2">
               {review && <ConflictReview review={review} disabled={loading} onChoice={updateChoice} />}
               {analysis ? (
@@ -460,7 +467,8 @@ export default function HomePage() {
             </div>
           </section>
 
-          <section className="flex min-w-0 flex-col gap-4 p-4 sm:p-5 lg:h-full lg:min-h-0">
+          <section className="flex min-w-0 flex-col gap-3 p-4 lg:h-full lg:min-h-0">
+            <p className={scrollStyles.stageLabel}><span aria-hidden="true">03</span> Client handoff</p>
             <section className="glass-panel scrollbar-subtle min-h-64 min-w-0 overflow-y-auto p-4 pb-6 sm:p-5 sm:pb-7 lg:min-h-0 lg:flex-1">
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-zinc-500">
                 Message preview
@@ -546,6 +554,7 @@ export default function HomePage() {
               </div>
             </section>
           </section>
+        </div>
         </div>
       </div>
     </main>

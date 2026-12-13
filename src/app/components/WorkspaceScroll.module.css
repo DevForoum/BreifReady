@@ -1,0 +1,162 @@
+.hero {
+  position: sticky;
+  top: 0.75rem;
+  z-index: 1;
+}
+
+.hero:has(:focus-visible) {
+  z-index: 3;
+}
+
+.sheet {
+  position: relative;
+  z-index: 2;
+  scroll-margin-top: 0.75rem;
+  border-radius: 1rem 1rem 0 0;
+  background: linear-gradient(122deg, #faf0f3, #faf7f6 56%, #f4eeef);
+  box-shadow: 0 -10px 28px rgb(92 55 69 / 13%);
+}
+
+.workspaceBrand {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-height: 2.3rem;
+  padding-inline: clamp(1rem, 2vw, 1.6rem);
+  border-bottom: 1px solid #e9dfe1;
+  border-radius: 1rem 1rem 0 0;
+  background: rgb(255 250 251 / 87%);
+  backdrop-filter: blur(12px);
+  color: #764153;
+  font-size: 0.875rem;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+
+.workspaceBrand::before {
+  width: 0.85rem;
+  height: 1px;
+  background: #aa6175;
+  content: "";
+}
+
+.sheet :global(.workspace-grid) {
+  border-color: #e6d8dc;
+  background: rgb(255 255 255 / 24%);
+  backdrop-filter: none;
+}
+
+.sheet :global(.workspace-grid) > section {
+  border-color: #e8dbde;
+}
+
+.sheet :global(.glass-panel) {
+  border-color: #e9dfe2;
+  background: #fffdfd;
+  box-shadow: 0 2px 7px rgb(80 39 53 / 5%);
+  backdrop-filter: none;
+}
+
+.stageLabel {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  flex: none;
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid #e9dce0;
+  color: #57434a;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.075em;
+  text-transform: uppercase;
+}
+
+.stageLabel span {
+  border-radius: 0.3rem;
+  background: #f3e3e8;
+  padding: 0.1rem 0.35rem;
+  color: #793f53;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+
+.analyze {
+  background: #74374e;
+}
+
+.analyze:hover:not(:disabled) {
+  background: #5e2a3f;
+}
+
+.analyze:focus-visible {
+  outline: 2px solid #8b4f60;
+  outline-offset: 2px;
+}
+
+.sheet:focus-visible {
+  outline: 2px solid #8b4f60;
+  outline-offset: 3px;
+}
+
+.jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 2rem;
+  padding-inline: 0.6rem;
+  border-radius: 0.55rem;
+  color: #824658;
+  font-size: 0.75rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.jump:hover {
+  background: #f8ebef;
+}
+
+.jump:focus-visible {
+  outline: 2px solid #8b4f60;
+  outline-offset: 2px;
+}
+
+@media (min-width: 64rem) and (prefers-reduced-motion: no-preference) {
+  .sheet {
+    min-height: calc(100svh - 2rem);
+  }
+}
+
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .hero:not(:has(:focus-visible)) {
+      animation: fall-behind linear both;
+      animation-timeline: scroll(root block);
+      animation-range: 0px 320px;
+    }
+  }
+}
+
+@keyframes fall-behind {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+
+  to {
+    transform: translateY(-1.15rem);
+    opacity: 0.66;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  .hero {
+    position: static;
+  }
+
+  .sheet {
+    box-shadow: none;
+  }
+}

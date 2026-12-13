@@ -1,0 +1,63 @@
+.scene {
+  border: 1px solid #e6dce0;
+  border-radius: 1rem 1rem 0 0;
+  background:
+    radial-gradient(ellipse at 84% 116%, rgb(229 171 184 / 46%), transparent 66%),
+    linear-gradient(110deg, #fcfaf7 14%, #f7efed 78%, #f9f0f1);
+}
+
+.inner {
+  width: min(100%, 61rem);
+  margin-inline: auto;
+  padding: clamp(1.25rem, 2.6vw, 2rem) clamp(1.1rem, 3vw, 3.5rem) clamp(1.1rem, 2.7vw, 2.1rem);
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 0.58rem;
+  margin: 0 0 clamp(1.1rem, 2.4vw, 1.8rem);
+  color: #695257;
+  font-size: 0.625rem;
+  font-weight: 650;
+  letter-spacing: 0.17em;
+  text-transform: uppercase;
+}
+
+.eyebrow::before {
+  width: 0.95rem;
+  height: 1px;
+  background: #a26972;
+  content: "";
+}
+
+.wordmark {
+  margin: 0;
+  transform: translateY(var(--mark-lift, 0px));
+}
+
+.wordmark svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wordmark {
+    transform: none;
+  }
+
+  .sheen {
+    display: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .wordmark svg use:first-of-type {
+    stroke: CanvasText;
+  }
+
+  .sheen {
+    display: none;
+  }
+}
