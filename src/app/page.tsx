@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   BriefAnalysisSchema,
   BriefAnalysis,
@@ -65,6 +65,7 @@ export default function HomePage() {
   const [brief, setBrief] = useState<EditableBrief | null>(null);
   const [review, setReview] = useState<Review | null>(null);
   const [loading, setLoading] = useState(false);
+  const analysisInFlight = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const [sessionLoaded, setSessionLoaded] = useState(false);
   const [clientEmail, setClientEmail] = useState("");
@@ -126,7 +127,9 @@ export default function HomePage() {
     };
   }, [sessionLoaded, thread, analysis, brief, review]);
 
-  const runAnalysis = async (nextThread: ClientThreadMessage[]) => {
+  const runAnalysis = async (nextThread: ClientThreadMessage[], submittedInput: string) => {
+    if (analysisInFlight.current) return;
+    analysisInFlight.current = true;
     setLoading(true);
     setError(null);
     try {
@@ -135,32 +138,39 @@ export default function HomePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ thread: nextThread }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
       if (!res.ok) {
-        throw new Error(data?.error || "Failed to analyze client message.");
+        throw new Error(typeof data?.error === "string" ? data.error : "Failed to analyze client message. Please try again.");
       }
-      const proposal = BriefAnalysisSchema.parse(data.analysis);
-      const nextReview = trackReview(proposal, review, nextThread);
+      const attempt = BriefAnalysisSchema.safeParse(data?.analysis);
+      if (!attempt.success) throw new Error("The analysis could not be read. Please try again.");
+      const nextReview = trackReview(attempt.data, review, nextThread);
+      const nextAnalysis = hasOpenConflicts(nextReview) ? null : reviewedAnalysis(nextReview);
+      setThread(nextThread);
+      setInputText((current) => current === submittedInput ? "" : current);
       setReview(nextReview);
-      if (!hasOpenConflicts(nextReview)) {
-        const nextAnalysis = reviewedAnalysis(nextReview);
+      if (nextAnalysis) {
         setAnalysis(nextAnalysis);
         setBrief(nextAnalysis.draft_brief);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Unexpected error");
     } finally {
+      analysisInFlight.current = false;
       setLoading(false);
     }
   };
 
   const handleSubmitInput = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!inputText.trim() || loading) return;
+    if (!inputText.trim() || analysisInFlight.current) return;
 
     const hasInitial = thread.some((m) => m.kind === "initial");
     const parsed = parseInputMessage(inputText, hasInitial);
-    if (!parsed.cleanedText) return;
+    if (!parsed.cleanedText) {
+      setError("Add the client’s reply after the follow-up command.");
+      return;
+    }
     if (parsed.kind === "followup" && !hasInitial) {
       setError("Submit an initial client request before adding a follow-up.");
       return;
@@ -169,10 +179,7 @@ export default function HomePage() {
     const newMsg = createThreadMessage(parsed.kind, parsed.cleanedText);
     const nextThread = [...thread, newMsg];
 
-    setThread(nextThread);
-    setInputText("");
-    setError(null);
-    await runAnalysis(nextThread);
+    await runAnalysis(nextThread, inputText);
   };
 
   const updateChoice = (id: string, choice: ConflictChoice) => {

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import {
   BriefAnalysis,
   BriefAnalysisSchema,
-  ClientThreadMessage,
 } from "@/app/lib/schemas";
 import { verifyConfirmedQuotes } from "@/app/lib/quoteVerifier";
 
@@ -32,6 +32,17 @@ Rules:
 - For every "unclear" and "missing" item, "future_developer_risk" must predict the concrete consequence for the developer later if left unresolved (e.g., unpaid rework, payment gateway/architecture changes, missed deadlines).
 - For followup_delta, compare only the latest reply with all earlier messages. Return every contradiction or material scope change separately, including newly proposed scope after an explicit exclusion. Do not report ordinary answers to previously open questions as conflicts. Use a stable area label (such as Launch date, Payment gateway, Admin panel). Copy quotes verbatim from the relevant earlier and latest client messages. Keep value text short and present in its quote; use an empty quote for unavailable evidence. Separate actually new confirmations from tentative or changed terms.`;
 
+const AnalyzeRequestSchema = z.object({
+  thread: z.array(z.object({
+    id: z.string().min(1),
+    kind: z.enum(["initial", "followup"]),
+    raw_text: z.string().refine((value) => value.trim().length > 0),
+    created_at: z.string(),
+  })).min(1).refine((thread) =>
+    thread[0]?.kind === "initial" && thread.slice(1).every(({ kind }) => kind === "followup")
+  ),
+});
+
 const RETRYABLE_STATUS_CODES = new Set([429, 500, 502, 503, 504]);
 const DEFAULT_GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
@@ -49,6 +60,14 @@ class ProviderRequestError extends Error {
     readonly status?: number
   ) {
     super(message);
+  }
+}
+
+function parseProviderAnalysis(text: string, retryable: boolean): BriefAnalysis {
+  try {
+    return BriefAnalysisSchema.parse(JSON.parse(text));
+  } catch {
+    throw new ProviderRequestError("AI provider returned an invalid analysis.", retryable, 502);
   }
 }
 
@@ -85,7 +104,7 @@ async function callGemini(
   model: string,
   promptText: string,
   deadline: number
-): Promise<string> {
+): Promise<BriefAnalysis> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
     model
   )}:generateContent?key=${encodeURIComponent(apiKey)}`;
@@ -120,7 +139,7 @@ async function callGemini(
     if (typeof text !== "string" || !text.trim()) {
       throw new ProviderRequestError("Gemini returned an empty response.", true);
     }
-    return text;
+    return parseProviderAnalysis(text, true);
   } catch (error) {
     if (error instanceof ProviderRequestError) throw error;
     throw new ProviderRequestError("Gemini request failed.", true);
@@ -132,7 +151,7 @@ async function callGeminiChain(
   models: string[],
   promptText: string,
   deadline: number
-): Promise<string> {
+): Promise<BriefAnalysis> {
   let lastError: ProviderRequestError | undefined;
 
   for (const apiKey of apiKeys) {
@@ -159,7 +178,7 @@ async function callFallbackEndpoint(
   model: string,
   promptText: string,
   deadline: number
-): Promise<string> {
+): Promise<BriefAnalysis> {
   try {
     const res = await fetch(
       `${baseUrl.replace(/\/+$/, "")}/chat/completions`,
@@ -200,7 +219,7 @@ async function callFallbackEndpoint(
         false
       );
     }
-    return text;
+    return parseProviderAnalysis(text, false);
   } catch (error) {
     if (error instanceof ProviderRequestError) throw error;
     throw new ProviderRequestError("Fallback provider request failed.", true);
@@ -209,15 +228,14 @@ async function callFallbackEndpoint(
 
 export async function POST(req: NextRequest) {
   try {
-    const body = await req.json();
-    const thread: ClientThreadMessage[] = Array.isArray(body?.thread) ? body.thread : [];
-
-    if (thread.length === 0 || !thread[0]?.raw_text?.trim()) {
+    const parsed = AnalyzeRequestSchema.safeParse(await req.json().catch(() => null));
+    if (!parsed.success) {
       return NextResponse.json(
-        { error: "Please provide an initial client request before analyzing." },
+        { error: "Please provide a valid initial client request and non-empty follow-up messages." },
         { status: 400 }
       );
     }
+    const { thread } = parsed.data;
 
     const geminiKeys = [
       process.env.GEMINI_API_KEY,
@@ -250,9 +268,9 @@ export async function POST(req: NextRequest) {
 
     const overallDeadline = Date.now() + OVERALL_PROVIDER_BUDGET_MS;
     const geminiDeadline = overallDeadline - FALLBACK_RESERVE_MS;
-    let rawJsonText: string;
+    let analysis: BriefAnalysis;
     try {
-      rawJsonText = await callGeminiChain(
+      analysis = await callGeminiChain(
         geminiKeys,
         getGeminiModels(),
         formattedThread,
@@ -270,7 +288,7 @@ export async function POST(req: NextRequest) {
         );
       }
       try {
-        rawJsonText = await callFallbackEndpoint(
+        analysis = await callFallbackEndpoint(
           fallbackKey!,
           fallbackBaseUrl!,
           fallbackModel!,
@@ -294,19 +312,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    let verified: BriefAnalysis;
-    try {
-      const parsedJson: unknown = JSON.parse(rawJsonText);
-      const validated = BriefAnalysisSchema.parse(parsedJson);
-      verified = verifyConfirmedQuotes(validated, formattedThread);
-    } catch {
-      console.error("BriefReady AI response failed validation.");
-      return NextResponse.json(
-        { error: "The AI response could not be validated. Please try again." },
-        { status: 502 }
-      );
-    }
-
+    const verified = verifyConfirmedQuotes(analysis, thread.map((message) => message.raw_text));
     return NextResponse.json({ analysis: verified });
   } catch {
     console.error("BriefReady analysis request failed.");

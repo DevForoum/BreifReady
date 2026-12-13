@@ -1,9 +1,5 @@
 import { BriefAnalysis, ConfirmedItem, UnclearItem } from "./schemas";
 
-function normalizeText(input: string): string {
-  return input.toLowerCase().replace(/\s+/g, " ").trim();
-}
-
 function predictRiskForDowngradedItem(item: ConfirmedItem): string {
   switch (item.category) {
     case "deliverable":
@@ -21,17 +17,14 @@ function predictRiskForDowngradedItem(item: ConfirmedItem): string {
 
 export function verifyConfirmedQuotes(
   analysis: BriefAnalysis,
-  rawClientText: string
+  rawMessages: readonly string[]
 ): BriefAnalysis {
-  const normalizedSource = normalizeText(rawClientText);
-
   const verifiedConfirmed: ConfirmedItem[] = [];
   const downgradedUnclear: UnclearItem[] = [...analysis.unclear];
 
   for (const item of analysis.confirmed) {
-    const normalizedQuote = normalizeText(item.source_quote);
-    const hasExactMatch =
-      normalizedQuote.length > 0 && normalizedSource.includes(normalizedQuote);
+    const hasExactMatch = item.source_quote.trim().length > 0 &&
+      rawMessages.some((message) => message.includes(item.source_quote));
 
     if (hasExactMatch) {
       verifiedConfirmed.push({
@@ -55,5 +48,19 @@ export function verifyConfirmedQuotes(
     ...analysis,
     confirmed: verifiedConfirmed,
     unclear: downgradedUnclear,
+    // When a claim fails verification, do not let the model's free-text brief
+    // reintroduce it as agreed scope.
+    draft_brief: verifiedConfirmed.length === analysis.confirmed.length
+      ? analysis.draft_brief
+      : {
+        ...analysis.draft_brief,
+        project_summary: verifiedConfirmed.map((item) => "• " + item.requirement).join("\n"),
+        confirmed_deliverables: verifiedConfirmed
+          .filter((item) => item.category === "deliverable" || item.category === "feature")
+          .map((item) => item.requirement),
+        confirmed_constraints_and_dates: verifiedConfirmed
+          .filter((item) => item.category !== "deliverable" && item.category !== "feature")
+          .map((item) => item.requirement),
+      },
   };
 }

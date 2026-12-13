@@ -33,6 +33,11 @@ Optional `.env.local` variables:
   credentials, base URL, and model for an OpenAI-compatible `/chat/completions`
   fallback endpoint. Configure all three to enable this fallback.
 
+## Reliability tests
+
+Run `npm test` after installing dependencies. The provider tests use simulated
+responses; no API keys or live network calls are needed.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:
