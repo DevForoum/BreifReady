@@ -1,0 +1,114 @@
+.guide {
+  position: relative;
+  z-index: 1;
+  border-radius: 1.2rem;
+  background: #fffaf9;
+  border: 1px solid #e9dce1;
+  padding: clamp(0.85rem, 2vw, 1.4rem);
+}
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.9rem;
+  margin-bottom: 0.85rem;
+}
+
+.heading h2 { font-size: 1rem; font-weight: 700; color: #442731; }
+.heading p { font-size: 0.8rem; color: #6d5660; }
+
+.steps {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.steps > li { min-width: 0; }
+
+.figure {
+  height: 100%;
+  padding: 0.8rem;
+  border: 1px solid #ecdee3;
+  border-radius: 0.9rem;
+  background: radial-gradient(ellipse at 12% 0%, #fff 25%, #fbf1f3 100%);
+}
+
+.label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin-bottom: 0.6rem;
+  color: #492833;
+  font-size: 0.84rem;
+  font-weight: 700;
+}
+
+.label span {
+  padding: 0.15rem 0.35rem;
+  border-radius: 0.35rem;
+  background: #f6e5eb;
+  color: #803d57;
+  font-size: 0.68rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.snapshot {
+  width: 92%;
+  height: 12.9rem;
+  overflow: hidden;
+  border: 1px solid #eabdc9;
+  border-radius: 0.75rem;
+  background: #fffdfd;
+  box-shadow: 0 5px 15px rgb(95 45 63 / 10%);
+}
+
+.snapshot > section {
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  zoom: 0.85;
+}
+
+.snapshot > section textarea { resize: none; }
+
+.caption {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+  min-height: 4.4rem;
+  padding-top: 0.55rem;
+}
+
+.annotation {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: -7.4rem;
+  inset-inline-start: 0;
+  width: 48%;
+  height: 12.3rem;
+  color: #a14465;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.note {
+  position: relative;
+  z-index: 2;
+  align-self: flex-start;
+  width: 63%;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid #ebc9d5;
+  border-radius: 0.8rem 0.8rem 0.8rem 0.32rem;
+  background: #fffdfc;
+  color: #6a4755;
+  font-size: 0.74rem;
+  line-height: 1.45;
+}
+
+.note strong { display: block; margin-bottom: 0.12rem; color: #6e3048; }
+
+@media (min-width: 64rem) {
+  .steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

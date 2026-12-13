@@ -20,19 +20,19 @@ export function ConflictReview({ review, disabled, onChoice }: {
   disabled: boolean;
   onChoice: (id: string, choice: ConflictChoice) => void;
 }) {
-  const delta = review.proposal.followup_delta;
-  if (!review.conflicts.length && !delta) return null;
+  const openConflicts = review.conflicts.filter(({ choice }) => choice === "pending" || choice === "clarify");
+  if (!openConflicts.length) return null;
   return (
-    <section aria-label="Follow-up changes" className="glass-panel min-w-0 space-y-3 p-4">
+    <section aria-label="Follow-up conflicts" className="glass-panel min-w-0 space-y-3 p-4">
       <div>
-        <h2 className="text-sm font-semibold text-zinc-900">Follow-up changes</h2>
+        <h2 className="text-sm font-semibold text-zinc-900">Follow-up conflicts</h2>
         {hasOpenConflicts(review) && (
           <p role="status" className="mt-1 text-xs text-amber-900">
             The previous brief is still in place. Sharing is paused until these changes are reviewed.
           </p>
         )}
       </div>
-      {[...review.conflicts].reverse().map((item) => (
+      {[...openConflicts].reverse().map((item) => (
         <article key={item.id} className="space-y-2 rounded-lg border border-amber-200 bg-amber-50/80 p-3 text-xs">
           <p className="font-semibold text-zinc-900">{item.area} · {status[item.choice]}</p>
           <div className="grid grid-cols-2 gap-2 [overflow-wrap:anywhere]">
@@ -65,14 +65,6 @@ export function ConflictReview({ review, disabled, onChoice }: {
           )}
         </article>
       ))}
-      {delta && !hasOpenConflicts(review) && ([["Newly confirmed", delta.newly_confirmed], ["Still to confirm", delta.remains_tbd]] as const).map(([title, items]) =>
-        items.length > 0 && (
-          <div key={title} className="text-xs">
-            <h3 className="font-semibold">{title}</h3>
-            <ul className="list-disc space-y-1 pl-4">{items.map((item, index) => <li key={index}>{item}</li>)}</ul>
-          </div>
-        )
-      )}
     </section>
   );
 }

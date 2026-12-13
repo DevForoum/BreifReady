@@ -47,6 +47,9 @@ export function FindingsPanel({ analysis }: FindingsPanelProps) {
                 <blockquote className="mt-2 border-l-2 border-zinc-700 pl-2.5 italic leading-relaxed text-zinc-600">
                   &ldquo;{item.source_quote}&rdquo;
                 </blockquote>
+                <p className="mt-1 text-[10px] font-semibold text-zinc-600">
+                  {item.quote_verified ? "Verified source quote" : "Source quote not verified"}
+                </p>
               </li>
             ))}
           </ul>

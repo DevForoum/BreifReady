@@ -27,6 +27,9 @@ Analyze client messages and return ONLY valid JSON matching this exact shape:
 }
 Rules:
 - Never guess or invent requirements not stated in the text.
+- For follow-ups, confirmed is the full current snapshot: keep quote-backed requirements from earlier messages unless they were changed or withdrawn. Use followup_delta for what is new or changed.
+- Keep one confirmed row per distinct fact. Reuse prior wording when nothing materially changed; do not repeat several existing facts as one new combined row.
+- Use the same area label on every turn for the same decision (e.g. Budget or Launch date). A previously tentative option becoming approved is newly confirmed, not a conflict. Only a change to previously agreed scope or a reversal of an explicit exclusion is a conflict.
 - Every "confirmed.source_quote" must be an exact substring copied from the client messages.
 - Flag vague buzzwords ("modern", "fast", "simple", "ASAP", "clean") under "unclear".
 - For every "unclear" and "missing" item, "future_developer_risk" must predict the concrete consequence for the developer later if left unresolved (e.g., unpaid rework, payment gateway/architecture changes, missed deadlines).
