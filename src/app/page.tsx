@@ -22,7 +22,8 @@ import scrollStyles from "@/app/components/WorkspaceScroll.module.css";
 import { hasOpenConflicts, reviewedAnalysis, ReviewSchema, trackReview } from "@/app/lib/conflictReview";
 import type { ConflictChoice, Review } from "@/app/lib/conflictReview";
 
-const STORAGE_KEY = "briefready_session_v1";
+const STORAGE_KEY = "briefready_tab_draft_v1";
+const LEGACY_STORAGE_KEY = "briefready_session_v1";
 
 const SAMPLE_CLIENT_REQUEST =
   "Hi, I need a modern, fast e-commerce website for my store by next month. Keep the UI simple and add payment integration. How much will it cost?";
@@ -75,8 +76,15 @@ export default function HomePage() {
 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
+      // Drop the previous browser-wide draft without reading or migrating it.
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
+        localStorage.removeItem(LEGACY_STORAGE_KEY);
+      } catch {
+        // Storage may be blocked; the old value is never restored.
+      }
+
+      try {
+        const saved = sessionStorage.getItem(STORAGE_KEY);
         if (saved) {
           const parsed: unknown = JSON.parse(saved);
           if (!isStoredSession(parsed)) {
@@ -90,8 +98,8 @@ export default function HomePage() {
       } catch (loadError) {
         setError(
           loadError instanceof Error
-            ? `Unable to load the saved session: ${loadError.message}`
-            : "Unable to load the saved session."
+            ? `Unable to load the saved draft: ${loadError.message}`
+            : "Unable to load the saved draft."
         );
       } finally {
         setSessionLoaded(true);
@@ -107,9 +115,9 @@ export default function HomePage() {
     let timeout: number | undefined;
     try {
       if (thread.length === 0 && analysis === null && brief === null) {
-        localStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(STORAGE_KEY);
       } else {
-        localStorage.setItem(
+        sessionStorage.setItem(
           STORAGE_KEY,
           JSON.stringify({ thread, analysis, brief, review })
         );
@@ -118,8 +126,8 @@ export default function HomePage() {
       timeout = window.setTimeout(() => {
         setError(
           saveError instanceof Error
-            ? `Unable to save the session: ${saveError.message}`
-            : "Unable to save the session."
+            ? `Unable to save the draft in this tab: ${saveError.message}`
+            : "Unable to save the draft in this tab."
         );
       }, 0);
     }
@@ -209,9 +217,9 @@ export default function HomePage() {
     setClientEmail("");
     setError(null);
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      sessionStorage.removeItem(STORAGE_KEY);
     } catch {
-      setError("Unable to clear the saved session from this browser.");
+      setError("Unable to clear the saved draft from this tab.");
     }
   };
 
@@ -376,6 +384,7 @@ export default function HomePage() {
                 </span>
               </div>
               <textarea
+                aria-describedby="analysis-privacy-note"
                 rows={4}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
@@ -394,11 +403,14 @@ export default function HomePage() {
                   {error}
                 </div>
               )}
-              <div className="flex justify-end">
+              <div className="flex items-center justify-between gap-3">
+                <p id="analysis-privacy-note" className="text-[11px] leading-relaxed text-zinc-600">
+                  Analyze sends this thread to an AI provider. Remove passwords, personal details, and confidential client information.
+                </p>
                 <button
                   type="submit"
                   disabled={loading || !inputText.trim()}
-                  className={"rounded-lg px-4 py-2.5 text-xs font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40 "+scrollStyles.analyze}
+                  className={"shrink-0 rounded-lg px-4 py-2.5 text-xs font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40 "+scrollStyles.analyze}
                 >
                   {loading ? "Analyzing..." : "Analyze Request"}
                 </button>
