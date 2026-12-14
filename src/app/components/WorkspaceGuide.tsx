@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { ClientInputThread } from "./ClientInputThread";
 import { ClientMessagePreview } from "./ClientMessagePreview";
 import { QuestionChecklist } from "./QuestionChecklist";
@@ -48,13 +49,41 @@ const steps = [
 ];
 
 export function WorkspaceGuide() {
+  const listRef = useRef<HTMLOListElement>(null);
+
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || !("IntersectionObserver" in window) ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const captions = Array.from(list.querySelectorAll<HTMLElement>("figcaption"));
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.intersectionRatio < 0.2) continue;
+        const caption = entry.target as HTMLElement;
+        caption.dataset.arrow = "draw";
+        observer.unobserve(caption);
+      }
+    }, { threshold: 0.2 });
+
+    for (const caption of captions) {
+      caption.dataset.arrow = "ready";
+      observer.observe(caption);
+    }
+
+    return () => {
+      observer.disconnect();
+      for (const caption of captions) delete caption.dataset.arrow;
+    };
+  }, []);
+
   return (
     <section aria-labelledby="workspace-guide-title" className={styles.guide}>
       <div className={styles.heading}>
         <h2 id="workspace-guide-title">How it works</h2>
         <p>One example: a bakery taking orders for pickup.</p>
       </div>
-      <ol className={styles.steps}>
+      <ol ref={listRef} className={styles.steps}>
         {steps.map(({ label, headline, note, visual, curve, head }, index) => (
           <li key={label}>
             <figure className={styles.figure}>
@@ -62,9 +91,9 @@ export function WorkspaceGuide() {
               <div className={styles.snapshot} inert aria-hidden="true">{visual}</div>
               <figcaption className={styles.caption}>
                 <svg className={styles.annotation} viewBox="0 0 190 211" fill="none" aria-hidden="true">
-                  <path d={curve} stroke="#fffaf9" strokeWidth="7" strokeLinecap="round" />
-                  <path d={curve} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
-                  <path d={head} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path className={styles.arrowLine} pathLength={1} d={curve} stroke="#fffaf9" strokeWidth="7" strokeLinecap="round" />
+                  <path className={styles.arrowLine} pathLength={1} d={curve} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+                  <path className={styles.arrowHead} d={head} stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
                 <div className={styles.note}>
                   <strong>{headline}</strong>

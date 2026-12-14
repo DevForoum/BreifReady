@@ -33,11 +33,7 @@ export function ClientInputThread({ thread }: ClientInputThreadProps) {
 
       {thread.length === 0 ? (
         <p className="rounded-xl border border-dashed border-zinc-300 bg-white/50 p-4 text-xs leading-relaxed text-zinc-500">
-          No client messages yet. Paste an initial request below, or type{" "}
-          <code className="rounded bg-zinc-200 px-1 py-0.5 font-mono text-[11px] text-zinc-700">
-            /followup reply ...
-          </code>{" "}
-          for updates.
+          No client messages yet. Paste an initial request below. Once it is analyzed, paste any follow-up in the same box.
         </p>
       ) : (
         <div className="space-y-3 pr-1">

@@ -8,7 +8,7 @@ BriefReady turns messy client messages into a quote-backed project brief and a s
 
 1. Open the demo and choose **Load Sample Request**, then **Analyze Request**. You can also paste your own synthetic or anonymized client message.
 2. To try a conflict, start a clean session and analyze this initial message: `Build an online store with Stripe for payments. The launch deadline is January 15.`
-3. In the same thread, submit: `/followup reply Switch from Stripe to Razorpay. Move the launch deadline from January 15 to February 1.`
+3. Paste `Switch from Stripe to Razorpay. Move the launch deadline from January 15 to February 1.` in the same input box and choose **Analyze Reply**. No command is needed.
 4. Review the old and new values and their source quotes. Keep the original, accept the change, or ask for clarification. Unresolved conflicts cannot be shared as confirmed.
 5. Select and edit the questions you want to send. Check the client-facing preview, then use **Copy Text**, **Export PDF**, **Open Mail Draft**, or **Open in Gmail**. No email is sent automatically.
 

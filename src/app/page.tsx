@@ -173,17 +173,18 @@ export default function HomePage() {
     }
   };
 
+  const isReplyMode = thread.some((message) => message.kind === "initial");
+
   const handleSubmitInput = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim() || analysisInFlight.current) return;
 
-    const hasInitial = thread.some((m) => m.kind === "initial");
-    const parsed = parseInputMessage(inputText, hasInitial);
+    const parsed = parseInputMessage(inputText, isReplyMode);
     if (!parsed.cleanedText) {
       setError("Add the client’s reply after the follow-up command.");
       return;
     }
-    if (parsed.kind === "followup" && !hasInitial) {
+    if (parsed.kind === "followup" && !isReplyMode) {
       setError("Submit an initial client request before adding a follow-up.");
       return;
     }
@@ -370,14 +371,12 @@ export default function HomePage() {
                     Add to thread
                   </p>
                   <h2 className="mt-1 text-sm font-semibold text-zinc-900">
-                    Input Prompt
+                    {isReplyMode ? "Client follow-up" : "Initial client request"}
                   </h2>
                   <p className="mt-1 text-xs text-zinc-600">
-                    Paste the initial request or add a{" "}
-                    <code className="rounded bg-zinc-200 px-1 py-0.5 font-mono text-[11px] text-zinc-800">
-                      /followup reply
-                    </code>
-                    .
+                    {isReplyMode
+                      ? "Now paste the latest client follow-up here, then click Analyze Reply."
+                      : "Paste the first client message here, then click Analyze Request."}
                   </p>
                 </div>
                 <span
@@ -391,14 +390,16 @@ export default function HomePage() {
                 </span>
               </div>
               <textarea
+                id="client-message-input"
+                aria-label={isReplyMode ? "Client follow-up" : "Initial client request"}
                 aria-describedby="analysis-privacy-note"
                 rows={4}
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
                 placeholder={
-                  thread.length === 0
-                    ? "Paste raw client WhatsApp message, email, or call note..."
-                    : "Type /followup reply followed by the client's new message..."
+                  !isReplyMode
+                    ? "Paste the initial client request here..."
+                    : "Paste the client follow-up here..."
                 }
                 className="control-field min-h-28 w-full resize-y p-3 text-sm placeholder:text-zinc-400"
               />
@@ -419,7 +420,7 @@ export default function HomePage() {
                   disabled={loading || !inputText.trim()}
                   className={"shrink-0 rounded-lg px-4 py-2.5 text-xs font-semibold text-white shadow-sm disabled:cursor-not-allowed disabled:opacity-40 "+scrollStyles.analyze}
                 >
-                  {loading ? "Analyzing..." : "Analyze Request"}
+                  {loading ? "Analyzing..." : isReplyMode ? "Analyze Reply" : "Analyze Request"}
                 </button>
               </div>
             </form>
